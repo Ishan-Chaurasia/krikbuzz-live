@@ -1,0 +1,17 @@
+{
+  "name": "Krikbuzz Live",
+  "short_name": "Krikbuzz",
+  "description": "Floodlit live cricket match centre with ball-by-ball feed, predictions, chat, and grounded AI.",
+  "start_url": "/matches/demo",
+  "display": "standalone",
+  "background_color": "#07131F",
+  "theme_color": "#07131F",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
