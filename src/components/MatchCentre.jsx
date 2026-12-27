@@ -179,7 +179,7 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
 
               if (!msg.replayed) {
                 if (msg.wicket?.out) {
-                  triggerBurst('WICKET!', '#D7263D', '#fff');
+                  triggerBurst('WICKET!', '#E83E78', '#fff');
                   setAnnouncement(`Wicket! ${msg.batter} is out (${msg.wicket.kind}).`);
                 } else if (msg.runs === 6) {
                   triggerBurst('SIX!', '#14B8A6', '#04201c');
@@ -593,8 +593,8 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
             )}
 
             <div className="score-hero">
-              <div>
-                <h1 style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: 'clamp(24px, 3vw, 32px)' }}>
+              <div style={{ minWidth: 0 }}>
+                <h1 style={{ margin: '0 0 6px', fontFamily: 'var(--font-display)', fontSize: 'clamp(26px, 3.2vw, 34px)' }}>
                   {scorecard.teamA?.name} vs {scorecard.teamB?.name}
                 </h1>
                 <div className="muted" style={{ fontSize: 14 }}>
@@ -603,21 +603,44 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
                 </div>
               </div>
 
-              <div style={{ textAlign: 'right' }}>
-                {burst && (
-                  <div
-                    className="event-burst"
-                    style={{ background: burst.bg, color: burst.fg, marginBottom: 8 }}
-                  >
-                    {burst.label}
-                  </div>
-                )}
+              <div className="score-panel">
+                <div className="burst-slot">
+                  {burst && (
+                    <div
+                      className="event-burst"
+                      style={{ background: burst.bg, color: burst.fg }}
+                    >
+                      {burst.label}
+                    </div>
+                  )}
+                </div>
                 <div className="score-big tabular">
                   {scorecard.runs}/{scorecard.wickets}
                 </div>
-                <div className="muted tabular" style={{ fontSize: 15, marginTop: 4 }}>
-                  Overs <strong>{scorecard.overs}</strong> / {scorecard.oversPerInnings}.0 · Run rate{' '}
+                <div className="muted score-meta">
+                  Overs <strong>{scorecard.overs}</strong> / {scorecard.oversPerInnings}.0 · RR{' '}
                   <strong>{scorecard.runRate.toFixed(2)}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="stat-strip">
+              <div className="stat-tile">
+                <div className="stat-label">Overs</div>
+                <div className="stat-value">
+                  {scorecard.overs} <span className="muted" style={{ fontSize: 14 }}>/ {scorecard.oversPerInnings}.0</span>
+                </div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">Run Rate</div>
+                <div className="stat-value" style={{ color: 'var(--accent-gold)' }}>
+                  {scorecard.runRate.toFixed(2)}
+                </div>
+              </div>
+              <div className="stat-tile">
+                <div className="stat-label">{scorecard.target ? 'Target' : 'Innings'}</div>
+                <div className="stat-value" style={{ color: 'var(--accent-teal)' }}>
+                  {scorecard.target ? scorecard.target : `${scorecard.currentInnings} of 2`}
                 </div>
               </div>
             </div>
@@ -666,24 +689,14 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
             ) : balls.length === 0 ? (
               <p className="muted">Waiting for the first ball…</p>
             ) : (
-              <div style={{ display: 'grid', gap: 10 }}>
+              <div className="feed-scroll">
                 {balls.map((b) => {
                   const badge = formatBallBadge(b);
+                  const isBoundary = !b.wicket?.out && (b.runs === 4 || b.runs === 6);
                   return (
                     <article
                       key={b.seq}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '52px 1fr',
-                        gap: 12,
-                        alignItems: 'start',
-                        padding: 12,
-                        borderRadius: 12,
-                        background: 'var(--card-bg-alt)',
-                        border: b.wicket?.out
-                          ? '1px solid rgba(215,38,61,0.55)'
-                          : '1px solid rgba(255,255,255,0.06)',
-                      }}
+                      className={`ball-card${b.wicket?.out ? ' is-wicket' : isBoundary ? ' is-boundary' : ''}`}
                     >
                       <div style={{ textAlign: 'center' }}>
                         <span className={`ball-pill tabular ${badge.cls}`}>{badge.text}</span>
@@ -691,21 +704,19 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
                           {Math.max(0, b.over - 1)}.{b.ball}
                         </div>
                       </div>
-                      <div>
+                      <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 600 }}>
                           {b.bowler} to {b.batter}{' '}
-                          <span className="muted" style={{ fontWeight: 400, fontSize: 12 }}>
+                          <span className="muted tabular" style={{ fontWeight: 400, fontSize: 12 }}>
                             · seq #{b.seq}
                           </span>
                         </div>
-                        <div style={{ fontSize: 14, color: 'var(--text-main)', marginTop: 3 }}>
+                        <div className="ball-commentary">
                           {b.commentary || b.shot || 'Delivery bowled.'}
                         </div>
-                        {b.commentarySource && (
-                          <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
-                            Commentary: {b.commentarySource}
-                          </div>
-                        )}
+                        <div className="muted" style={{ fontSize: 11, marginTop: 4, minHeight: 16 }}>
+                          {b.commentarySource ? `Commentary: ${b.commentarySource}` : 'Commentary: live'}
+                        </div>
                       </div>
                     </article>
                   );
@@ -816,24 +827,12 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
               ) : (
                 <div style={{ display: 'grid', gap: 6 }}>
                   {leaderboard.map((row) => (
-                    <div
-                      key={row.userId}
-                      className="tabular"
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '32px 1fr auto',
-                        gap: 10,
-                        alignItems: 'center',
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'var(--card-bg-alt)',
-                      }}
-                    >
+                    <div key={row.userId} className="lb-row">
                       <strong style={{ color: row.rank <= 3 ? 'var(--accent-gold)' : 'var(--text-muted)' }}>
                         #{row.rank}
                       </strong>
-                      <span>{row.name}</span>
-                      <strong>{row.points} pts</strong>
+                      <span className="lb-name">{row.name}</span>
+                      <strong style={{ whiteSpace: 'nowrap' }}>{row.points} pts</strong>
                     </div>
                   ))}
                 </div>
@@ -916,16 +915,7 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
           {showChat && (
             <section className="card">
               <h2 className="card-title">Fan Chat</h2>
-              <div
-                style={{
-                  maxHeight: 240,
-                  overflowY: 'auto',
-                  display: 'grid',
-                  gap: 8,
-                  marginBottom: 12,
-                  paddingRight: 4,
-                }}
-              >
+              <div className="chat-scroll">
                 {chats.length === 0 ? (
                   <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                     Start the chat! (5 messages per 10s, AI moderated)

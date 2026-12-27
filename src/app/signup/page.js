@@ -59,7 +59,7 @@ export default function SignupPage() {
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
-            background: 'linear-gradient(155deg, #10202e 0%, #0e3b2e 100%)',
+            background: 'linear-gradient(155deg, #21181c 0%, #10241c 100%)',
           }}
         >
           <span className="badge badge-teal" style={{ alignSelf: 'flex-start', marginBottom: 14 }}>

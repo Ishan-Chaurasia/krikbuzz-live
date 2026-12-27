@@ -1,14 +1,14 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@600;700&display=swap');
 
 :root {
-  --bg-navy: #07131f;
-  --bg-pitch: #0e3b2e;
-  --card-bg: #10202e;
-  --card-bg-alt: #142838;
-  --card-border: rgba(255, 255, 255, 0.1);
-  --text-main: #f4f7fb;
-  --text-muted: #9eb3c7;
-  --accent-wicket: #d7263d;
+  --bg-navy: #140f12;
+  --bg-pitch: #10241c;
+  --card-bg: #1d171a;
+  --card-bg-alt: #261f23;
+  --card-border: rgba(255, 236, 224, 0.11);
+  --text-main: #faf6f3;
+  --text-muted: #b9aba4;
+  --accent-wicket: #e83e78;
   --accent-gold: #f4b942;
   --accent-teal: #14b8a6;
   --sidebar-top: #e83e78;
@@ -29,7 +29,7 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: linear-gradient(155deg, var(--bg-navy) 0%, #091d2b 52%, var(--bg-pitch) 100%);
+  background: linear-gradient(150deg, var(--bg-navy) 0%, #1c1418 46%, var(--bg-pitch) 100%);
   background-attachment: fixed;
   color: var(--text-main);
   font-family: var(--font-body);
@@ -83,14 +83,14 @@ textarea:focus-visible,
 .floodlight-left {
   top: -18vw;
   left: -8vw;
-  background: radial-gradient(circle, #38bdf8 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(232, 62, 120, 0.55) 0%, transparent 70%);
   animation: driftLeft 18s ease-in-out infinite alternate;
 }
 
 .floodlight-right {
   top: -20vw;
   right: -12vw;
-  background: radial-gradient(circle, #14b8a6 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(244, 185, 66, 0.4) 0%, transparent 70%);
   animation: driftRight 22s ease-in-out infinite alternate;
 }
 
@@ -290,11 +290,13 @@ textarea:focus-visible,
 
 /* Cards & layout primitives */
 .card {
-  background: var(--card-bg);
+  background: linear-gradient(180deg, rgba(31, 25, 29, 0.96) 0%, rgba(25, 20, 23, 0.98) 100%);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   padding: 20px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+  min-width: 0;
+  overflow: hidden;
 }
 
 .card-title {
@@ -405,10 +407,14 @@ textarea:focus-visible,
   min-height: 44px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: #0a1723;
+  border: 1px solid rgba(255, 236, 224, 0.18);
+  background: #140f12;
   color: var(--text-main);
   font-size: 15px;
+}
+
+.input:focus {
+  border-color: var(--accent-gold);
 }
 
 .label {
@@ -419,34 +425,123 @@ textarea:focus-visible,
   color: var(--text-main);
 }
 
-/* Scoreboard */
+/* Scoreboard — fixed slots prevent CLS / resizing on live score ticks */
 .score-hero {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, auto);
+  align-items: end;
   gap: 16px;
+}
+
+.score-panel {
+  text-align: right;
+  min-width: 240px;
+}
+
+.burst-slot {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 6px;
 }
 
 .score-big {
   font-family: var(--font-display);
-  font-size: clamp(42px, 6vw, 64px);
+  font-size: clamp(44px, 6vw, 68px);
   font-weight: 700;
   line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.score-meta {
+  font-size: 14px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.feed-scroll {
+  height: 620px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.ball-card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px;
+  min-height: 86px;
+  border-radius: 12px;
+  background: var(--card-bg-alt);
+  border: 1px solid rgba(255, 236, 224, 0.07);
+  flex-shrink: 0;
+}
+
+.ball-card.is-wicket {
+  border-color: rgba(232, 62, 120, 0.55);
+  background: rgba(232, 62, 120, 0.08);
+}
+
+.ball-card.is-boundary {
+  border-color: rgba(244, 185, 66, 0.4);
+}
+
+.ball-commentary {
+  font-size: 14px;
+  color: var(--text-main);
+  margin-top: 3px;
+  min-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.chat-scroll {
+  height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-right: 4px;
+}
+
+.lb-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card-bg-alt);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ball-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 34px;
-  height: 34px;
+  min-width: 38px;
+  height: 36px;
   padding: 0 8px;
   border-radius: 999px;
   font-weight: 700;
   font-size: 13px;
-  background: #1a2f42;
+  background: #33292e;
   color: var(--text-main);
+  font-variant-numeric: tabular-nums;
 }
 
 .ball-pill.four {
@@ -465,8 +560,39 @@ textarea:focus-visible,
 }
 
 .ball-pill.extra {
-  background: #334155;
+  background: #3f3126;
   color: #fde68a;
+}
+
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--card-border);
+}
+
+.stat-tile {
+  background: var(--card-bg-alt);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.stat-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Skeleton shimmer */
@@ -554,8 +680,19 @@ textarea:focus-visible,
   }
   .match-grid,
   .grid-2,
-  .grid-3 {
+  .grid-3,
+  .score-hero {
     grid-template-columns: 1fr;
+  }
+  .score-panel {
+    text-align: left;
+    min-width: 0;
+  }
+  .burst-slot {
+    justify-content: flex-start;
+  }
+  .feed-scroll {
+    height: 460px;
   }
 }
 

@@ -59,7 +59,7 @@ export default function RadialDial({ value, onChange, disabled = false }) {
         <path
           d="M 172 34 A 105 105 0 0 1 235 128"
           fill="none"
-          stroke={value === '11+' ? '#D7263D' : 'rgba(215,38,61,0.28)'}
+          stroke={value === '11+' ? '#E83E78' : 'rgba(232,62,120,0.28)'}
           strokeWidth="16"
           strokeLinecap="round"
         />
@@ -68,8 +68,8 @@ export default function RadialDial({ value, onChange, disabled = false }) {
           transform={`translate(130, 128) rotate(${active.angle})`}
           style={{ transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' }}
         >
-          <line x1="0" y1="0" x2="0" y2="-82" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
-          <circle cx="0" cy="0" r="10" fill="#14B8A6" stroke="#07131F" strokeWidth="3" />
+          <line x1="0" y1="0" x2="0" y2="-82" stroke="#FAF6F3" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="0" cy="0" r="10" fill="#14B8A6" stroke="#140F12" strokeWidth="3" />
         </g>
         <text x="130" y="108" textAnchor="middle" fill="#FFFFFF" fontFamily="Roboto Condensed, sans-serif" fontSize="22" fontWeight="700">
           {active.label} runs
