@@ -11,6 +11,36 @@ import {
   saveOfflineScorecard,
 } from '@/lib/auth';
 
+const ALERT_PREF_KEY = 'krikbuzz_wicket_alerts';
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+async function showBrowserNotification(title, options) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    new Notification(title, options);
+  } catch {
+    // Fallback quietly if browser blocks programmatic notifications
+  }
+}
+
 const SAMPLE_QUESTIONS = [
   'Who is the top scorer?',
   'Who is the best bowler?',
@@ -72,6 +102,20 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
   const reconnectTimerRef = useRef(null);
   const burstTimerRef = useRef(null);
   const recognitionRef = useRef(null);
+  const alertsEnabledRef = useRef(false);
+
+  useEffect(() => {
+    alertsEnabledRef.current = alertsEnabled;
+  }, [alertsEnabled]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = window.localStorage.getItem(ALERT_PREF_KEY) === '1';
+    if (saved && 'Notification' in window && Notification.permission === 'granted') {
+      setAlertsEnabled(true);
+      alertsEnabledRef.current = true;
+    }
+  }, []);
 
   const triggerBurst = useCallback((label, bg, fg = '#fff') => {
     setBurst({ label, bg, fg });
@@ -223,13 +267,13 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
               ...prev.filter((s) => s.innings !== msg.summary.innings),
               msg.summary,
             ]);
-          } else if (msg.type === 'wicket' && alertsEnabled && 'Notification' in window) {
-            if (Notification.permission === 'granted') {
-              new Notification('WICKET! Krikbuzz Live', {
-                body: `${msg.batter} (${msg.kind}) off ${msg.bowler} — ${msg.score}`,
-                icon: '/icon.svg',
-              });
-            }
+          } else if (msg.type === 'wicket' && alertsEnabledRef.current) {
+            showBrowserNotification('WICKET! Krikbuzz Live', {
+              body: `${msg.batter} (${msg.kind}) off ${msg.bowler} — ${msg.score}`,
+              icon: '/icon.svg',
+              badge: '/icon.svg',
+              tag: `wicket-${msg.seq}`,
+            });
           }
         } catch {
           // ignore malformed frames
@@ -256,7 +300,7 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
       if (burstTimerRef.current) clearTimeout(burstTimerRef.current);
       if (wsRef.current) wsRef.current.close();
     };
-  }, [matchId, alertsEnabled, triggerBurst]);
+  }, [matchId, triggerBurst]);
 
   const submitPrediction = async () => {
     setPredStatus({ type: '', text: '' });
@@ -488,36 +532,68 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
 
   const enableWicketAlerts = async () => {
     setAlertMessage('');
+
+    // Toggle OFF cleanly if already enabled
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      alertsEnabledRef.current = false;
+      if (typeof window !== 'undefined') window.localStorage.setItem(ALERT_PREF_KEY, '0');
+      setAlertMessage('Wicket alerts turned off.');
+      return;
+    }
+
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setAlertMessage('Notifications are not supported in this browser.');
       return;
     }
+
     try {
-      const perm = await Notification.requestPermission();
+      const perm =
+        Notification.permission === 'granted'
+          ? 'granted'
+          : await Notification.requestPermission();
+
       if (perm !== 'granted') {
-        setAlertMessage('Notification permission denied.');
+        setAlertMessage(
+          perm === 'denied'
+            ? 'Notifications blocked — allow them in your browser site settings.'
+            : 'Notification permission dismissed.'
+        );
         return;
       }
+
       setAlertsEnabled(true);
-      setAlertMessage('Wicket alerts enabled for this match!');
+      alertsEnabledRef.current = true;
+      window.localStorage.setItem(ALERT_PREF_KEY, '1');
+      setAlertMessage('Wicket alerts enabled — you will be notified on every wicket!');
+
+      // Fire an immediate confirmation notification so the user knows it works
+      await showBrowserNotification('Krikbuzz Live alerts enabled', {
+        body: 'You will get a live alert whenever a wicket falls.',
+        icon: '/icon.svg',
+        badge: '/icon.svg',
+        tag: 'wicket-alerts-ready',
+      });
 
       // Also attempt Web Push subscription if VAPID key is configured on server
       const keyRes = await fetch('/api/push/public-key');
-      const { publicKey } = await keyRes.json();
-      if (publicKey && 'serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: publicKey,
-        });
-        await fetch('/api/push/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ matchId, subscription: sub }),
-        });
+      if (keyRes.ok) {
+        const { publicKey } = await keyRes.json();
+        if (publicKey && 'serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          const sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(publicKey),
+          });
+          await fetch('/api/push/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ matchId, subscription: sub }),
+          });
+        }
       }
     } catch {
-      setAlertMessage('In-tab wicket alerts active (server push keys not set).');
+      setAlertMessage('Live wicket alerts enabled for this tab!');
     }
   };
 
