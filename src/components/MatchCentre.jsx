@@ -60,6 +60,7 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
   const [askError, setAskError] = useState('');
   const [askBusy, setAskBusy] = useState(false);
   const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState('');
 
   // Wicket alert opt-in (Bonus)
   const [alertsEnabled, setAlertsEnabled] = useState(false);
@@ -70,6 +71,7 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
   const wsRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const burstTimerRef = useRef(null);
+  const recognitionRef = useRef(null);
 
   const triggerBurst = useCallback((label, bg, fg = '#fff') => {
     setBurst({ label, bg, fg });
@@ -348,29 +350,140 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort();
+        } catch {
+          // ignore cleanup error
+        }
+        recognitionRef.current = null;
+      }
+    };
+  }, []);
+
+  const stopVoiceAsk = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop error
+      }
+    }
+    setListening(false);
+    setVoiceNote('');
+  }, []);
+
   const startVoiceAsk = () => {
     if (typeof window === 'undefined') return;
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setAskError('Voice input is not supported in this browser. You can type your question instead.');
+
+    // Toggle off if already listening
+    if (listening && recognitionRef.current) {
+      stopVoiceAsk();
       return;
     }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setAskError(
+        'Voice input is not supported in this browser. Use Chrome or Edge, or type your question.'
+      );
+      return;
+    }
+
+    if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      setAskError('Microphone access requires HTTPS (or localhost).');
+      return;
+    }
+
     const recognition = new SpeechRecognition();
-    recognition.lang = 'en-IN';
-    recognition.interimResults = false;
+    recognitionRef.current = recognition;
+    recognition.lang = navigator.language || 'en-US';
+    recognition.continuous = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
-    setListening(true);
+
+    let finalTranscript = '';
+    let latestTranscript = '';
+    let submitted = false;
+    let hadError = false;
+
     setAskError('');
+    setVoiceNote('Listening… speak your question now.');
+    setListening(true);
+
     recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      setQuestion(transcript);
-      if (transcript) askMatch(transcript);
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const chunk = event.results[i]?.[0]?.transcript || '';
+        if (event.results[i].isFinal) {
+          finalTranscript += chunk;
+        } else {
+          interim += chunk;
+        }
+      }
+      const combined = (finalTranscript || interim).trim();
+      latestTranscript = combined;
+      if (combined) {
+        setQuestion(combined);
+      }
+      if (finalTranscript.trim() && !submitted) {
+        submitted = true;
+        setVoiceNote('');
+        askMatch(finalTranscript.trim());
+      }
     };
-    recognition.onerror = () => {
-      setAskError('Could not capture audio. Please try again or type your question.');
+
+    recognition.onerror = (event) => {
+      const code = event?.error;
+      if (code === 'aborted') {
+        setVoiceNote('');
+        return;
+      }
+      hadError = true;
+      setVoiceNote('');
+      const messages = {
+        'not-allowed':
+          'Microphone permission blocked. Allow mic access in your browser address bar and try again.',
+        'service-not-allowed':
+          'Speech recognition service is blocked in this browser. Try Chrome/Edge or type your question.',
+        'no-speech':
+          'No speech detected. Click Mic and speak closer to your microphone.',
+        'audio-capture':
+          'No microphone found. Check your audio input device and try again.',
+        network:
+          'Speech recognition network error. Chrome/Edge requires internet access for voice recognition.',
+        'language-not-supported':
+          'Your browser speech language is not supported. You can type your question instead.',
+      };
+      setAskError(
+        messages[code] || `Could not capture audio (${code || 'unknown error'}). Please try typing your question.`
+      );
     };
-    recognition.onend = () => setListening(false);
-    recognition.start();
+
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setListening(false);
+      setVoiceNote('');
+      if (!submitted && !hadError && latestTranscript.trim()) {
+        submitted = true;
+        askMatch(latestTranscript.trim());
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch (err) {
+      recognitionRef.current = null;
+      setListening(false);
+      setVoiceNote('');
+      setAskError(
+        err?.message
+          ? `Could not start microphone: ${err.message}`
+          : 'Could not start microphone. Please try again.'
+      );
+    }
   };
 
   const enableWicketAlerts = async () => {
@@ -760,18 +873,24 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
                 />
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  aria-label="Voice ask"
-                  title="Voice ask"
+                  className={listening ? 'btn btn-danger' : 'btn btn-secondary'}
+                  aria-label={listening ? 'Stop voice input' : 'Voice ask'}
+                  aria-pressed={listening}
+                  title={listening ? 'Stop listening' : 'Speak your question'}
                   onClick={startVoiceAsk}
-                  style={{ minWidth: 48, padding: '0 10px' }}
+                  style={{ minWidth: 56, padding: '0 10px' }}
                 >
-                  {listening ? '…' : 'Mic'}
+                  {listening ? 'Stop' : 'Mic'}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={askBusy}>
                   {askBusy ? '…' : 'Ask'}
                 </button>
               </form>
+              {voiceNote && (
+                <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+                  {voiceNote}
+                </div>
+              )}
               {askError && (
                 <div className="banner banner-error" style={{ marginTop: 10, marginBottom: 0 }}>
                   {askError}
