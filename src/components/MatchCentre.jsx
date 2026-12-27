@@ -13,32 +13,18 @@ import {
 
 const ALERT_PREF_KEY = 'krikbuzz_wicket_alerts';
 
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
+const toUint8 = (b64) => {
+  const s = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+};
 
-async function showBrowserNotification(title, options) {
-  if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
+async function notify(title, options) {
+  if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(title, options);
-        return;
-      }
-    }
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg?.showNotification) return await reg.showNotification(title, options);
     new Notification(title, options);
-  } catch {
-    // Fallback quietly if browser blocks programmatic notifications
-  }
+  } catch {}
 }
 
 const SAMPLE_QUESTIONS = [
@@ -268,10 +254,9 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
               msg.summary,
             ]);
           } else if (msg.type === 'wicket' && alertsEnabledRef.current) {
-            showBrowserNotification('WICKET! Krikbuzz Live', {
+            notify('WICKET! Krikbuzz Live', {
               body: `${msg.batter} (${msg.kind}) off ${msg.bowler} — ${msg.score}`,
               icon: '/icon.svg',
-              badge: '/icon.svg',
               tag: `wicket-${msg.seq}`,
             });
           }
@@ -394,206 +379,110 @@ export default function MatchCentre({ matchId = 'demo', focusSection = 'all' }) 
     }
   };
 
-  useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {
-          // ignore cleanup error
-        }
-        recognitionRef.current = null;
-      }
-    };
-  }, []);
-
-  const stopVoiceAsk = useCallback(() => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // ignore stop error
-      }
-    }
-    setListening(false);
-    setVoiceNote('');
-  }, []);
+  useEffect(() => () => recognitionRef.current?.abort?.(), []);
 
   const startVoiceAsk = () => {
     if (typeof window === 'undefined') return;
-
-    // Toggle off if already listening
     if (listening && recognitionRef.current) {
-      stopVoiceAsk();
+      recognitionRef.current.stop();
       return;
     }
-
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setAskError(
-        'Voice input is not supported in this browser. Use Chrome or Edge, or type your question.'
-      );
+      setAskError('Voice input requires Chrome or Edge. You can type your question instead.');
       return;
     }
-
-    if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      setAskError('Microphone access requires HTTPS (or localhost).');
-      return;
-    }
-
     const recognition = new SpeechRecognition();
     recognitionRef.current = recognition;
     recognition.lang = navigator.language || 'en-US';
-    recognition.continuous = false;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
 
-    let finalTranscript = '';
-    let latestTranscript = '';
-    let submitted = false;
-    let hadError = false;
-
+    let spoken = '';
+    let sent = false;
+    let errored = false;
     setAskError('');
-    setVoiceNote('Listening… speak your question now.');
+    setVoiceNote('Listening… speak your question.');
     setListening(true);
 
     recognition.onresult = (event) => {
+      let finalText = '';
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const chunk = event.results[i]?.[0]?.transcript || '';
-        if (event.results[i].isFinal) {
-          finalTranscript += chunk;
-        } else {
-          interim += chunk;
-        }
+        const t = event.results[i]?.[0]?.transcript || '';
+        if (event.results[i].isFinal) finalText += t;
+        else interim += t;
       }
-      const combined = (finalTranscript || interim).trim();
-      latestTranscript = combined;
-      if (combined) {
-        setQuestion(combined);
-      }
-      if (finalTranscript.trim() && !submitted) {
-        submitted = true;
-        setVoiceNote('');
-        askMatch(finalTranscript.trim());
+      spoken = (finalText || interim).trim();
+      if (spoken) setQuestion(spoken);
+      if (finalText.trim() && !sent) {
+        sent = true;
+        askMatch(finalText.trim());
       }
     };
-
-    recognition.onerror = (event) => {
-      const code = event?.error;
-      if (code === 'aborted') {
-        setVoiceNote('');
-        return;
-      }
-      hadError = true;
-      setVoiceNote('');
-      const messages = {
-        'not-allowed':
-          'Microphone permission blocked. Allow mic access in your browser address bar and try again.',
-        'service-not-allowed':
-          'Speech recognition service is blocked in this browser. Try Chrome/Edge or type your question.',
-        'no-speech':
-          'No speech detected. Click Mic and speak closer to your microphone.',
-        'audio-capture':
-          'No microphone found. Check your audio input device and try again.',
-        network:
-          'Speech recognition network error. Chrome/Edge requires internet access for voice recognition.',
-        'language-not-supported':
-          'Your browser speech language is not supported. You can type your question instead.',
-      };
+    recognition.onerror = (e) => {
+      if (e?.error === 'aborted') return;
+      errored = true;
       setAskError(
-        messages[code] || `Could not capture audio (${code || 'unknown error'}). Please try typing your question.`
+        e?.error === 'not-allowed'
+          ? 'Microphone blocked — allow mic access in your browser.'
+          : e?.error === 'no-speech'
+            ? 'No speech detected. Try again.'
+            : `Voice error (${e?.error || 'unknown'}). Type your question instead.`
       );
     };
-
     recognition.onend = () => {
       recognitionRef.current = null;
       setListening(false);
       setVoiceNote('');
-      if (!submitted && !hadError && latestTranscript.trim()) {
-        submitted = true;
-        askMatch(latestTranscript.trim());
-      }
+      if (!sent && !errored && spoken) askMatch(spoken);
     };
-
     try {
       recognition.start();
-    } catch (err) {
+    } catch {
       recognitionRef.current = null;
       setListening(false);
       setVoiceNote('');
-      setAskError(
-        err?.message
-          ? `Could not start microphone: ${err.message}`
-          : 'Could not start microphone. Please try again.'
-      );
+      setAskError('Could not start microphone. Please try again.');
     }
   };
 
   const enableWicketAlerts = async () => {
-    setAlertMessage('');
-
-    // Toggle OFF cleanly if already enabled
     if (alertsEnabled) {
       setAlertsEnabled(false);
       alertsEnabledRef.current = false;
-      if (typeof window !== 'undefined') window.localStorage.setItem(ALERT_PREF_KEY, '0');
+      localStorage.setItem(ALERT_PREF_KEY, '0');
       setAlertMessage('Wicket alerts turned off.');
       return;
     }
-
-    if (typeof window === 'undefined' || !('Notification' in window)) {
+    if (!('Notification' in window)) {
       setAlertMessage('Notifications are not supported in this browser.');
       return;
     }
-
     try {
-      const perm =
-        Notification.permission === 'granted'
-          ? 'granted'
-          : await Notification.requestPermission();
-
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
       if (perm !== 'granted') {
-        setAlertMessage(
-          perm === 'denied'
-            ? 'Notifications blocked — allow them in your browser site settings.'
-            : 'Notification permission dismissed.'
-        );
+        setAlertMessage('Notifications blocked — allow them in browser site settings.');
         return;
       }
-
       setAlertsEnabled(true);
       alertsEnabledRef.current = true;
-      window.localStorage.setItem(ALERT_PREF_KEY, '1');
-      setAlertMessage('Wicket alerts enabled — you will be notified on every wicket!');
+      localStorage.setItem(ALERT_PREF_KEY, '1');
+      setAlertMessage('Wicket alerts enabled!');
+      await notify('Krikbuzz Live alerts on', { body: 'You will be alerted on every wicket.', icon: '/icon.svg' });
 
-      // Fire an immediate confirmation notification so the user knows it works
-      await showBrowserNotification('Krikbuzz Live alerts enabled', {
-        body: 'You will get a live alert whenever a wicket falls.',
-        icon: '/icon.svg',
-        badge: '/icon.svg',
-        tag: 'wicket-alerts-ready',
-      });
-
-      // Also attempt Web Push subscription if VAPID key is configured on server
       const keyRes = await fetch('/api/push/public-key');
-      if (keyRes.ok) {
-        const { publicKey } = await keyRes.json();
-        if (publicKey && 'serviceWorker' in navigator) {
-          const reg = await navigator.serviceWorker.ready;
-          const sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(publicKey),
-          });
-          await fetch('/api/push/subscribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ matchId, subscription: sub }),
-          });
-        }
+      const { publicKey } = keyRes.ok ? await keyRes.json() : {};
+      if (publicKey && 'serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toUint8(publicKey) });
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ matchId, subscription: sub }),
+        });
       }
     } catch {
-      setAlertMessage('Live wicket alerts enabled for this tab!');
+      setAlertMessage('In-tab wicket alerts active.');
     }
   };
 
